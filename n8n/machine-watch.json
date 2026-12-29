@@ -1,0 +1,578 @@
+{
+  "name": "Machine watch: stop alert",
+  "nodes": [
+    {
+      "id": "76df55ef-dad0-5b42-ad4e-fc16dc7f0336",
+      "name": "Reading in",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "machine-watch",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "dc198ea2-18bf-5ecb-94a6-4256159a459e",
+      "name": "Hash the key",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ String($json.headers[\"x-watch-key\"] || \"none\") }}",
+        "dataPropertyName": "key_hash",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "967b11c2-0b7a-5752-9b31-61fcc468387d",
+      "name": "Find the machine",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "machine_watch"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key_hash",
+              "condition": "eq",
+              "keyValue": "={{ $json.key_hash }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2bc9eecc-9e06-51db-898e-4839df506913",
+      "name": "Apply the rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        112
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// The alert rules. No network and no clock in here, so they can be tested on their own.\nconst NORMAL = ['agrees', 'learning'];\nconst HOLD = { 'not moving': 0, 'hot': 0, 'stray movement': 120, 'blind': 180 };  // seconds a problem must last before an email\nconst OK_HOLD = 60;        // seconds of normal before \"back to normal\", so it can't flap\nconst SILENT = 600;        // seconds without a word before \"gone quiet\"\nconst TZ = 'UTC';          // your time zone for the times in the emails, such as America/New_York\nconst ms = d => (d ? new Date(d).getTime() : 0);\nconst clock = t => new Date(t).toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });\nconst span = s => (s < 90 ? Math.round(s) + ' seconds' : s < 5400 ? Math.round(s / 60) + ' minutes' : (s / 3600).toFixed(1) + ' hours');\nconst FOOT = '\\n\\nThis only watches. It is not a safety device.';\nconst HEAD = {\n  'not moving': n => [n + \" says it's running, but it isn't moving\", 'Look for a jam, a stall or a stopped motor. A filament change looks the same.'],\n  'hot': n => [n + ' is hot', 'Go and look at it now, or have someone nearby do it.'],\n  'stray movement': n => [n + ' is moving with nothing running', 'Someone may be using it by hand, or something is knocking it.'],\n  'blind': n => [n + \" can't be checked\", 'A sensor, the sensor box or the machine\\'s own software has stopped answering. The machine may be fine.'],\n  'silent': n => [n + \"'s watcher has gone quiet\", 'The power, the network or the computer running the checker may be down. The machine is not being watched.'],\n};\nconst problem = (name, kind, why, from) => {\n  const [head, todo] = HEAD[kind](name);\n  return head + '\\n\\n' + (why ? why + '\\n' : '') + 'Since: ' + clock(from) + '\\n\\n' + todo + FOOT;\n};\n// A reading has come in. Returns what to save, and the message to send, if any.\nfunction onReading(row, verdict, why, now) {\n  const seen = ms(row.last_seen), open = row.open_alert || '', name = row.name || row.machine;\n  const same = row.verdict === verdict && seen && now - seen <= SILENT * 1000;\n  const since = same ? ms(row.since) || now : now, held = (now - since) / 1000;\n  const bad = verdict in HOLD && held >= HOLD[verdict] ? verdict : '';\n  const save = { verdict, why, since: new Date(since).toISOString(), last_seen: new Date(now).toISOString() };\n  let text = '', next = open;\n  if (bad && bad !== open) { text = problem(name, bad, why, since); next = bad; }\n  else if (open === 'silent') { text = name + \"'s watcher is back\\n\\nIt was quiet for \" + span((now - seen) / 1000) + '. Now: ' + verdict + ' (' + why + ').' + FOOT; next = ''; }\n  else if (open && NORMAL.includes(verdict) && held >= OK_HOLD) {\n    text = name + ' is back to normal\\n\\nThe \"' + open + '\" alert lasted ' + span((since - ms(row.opened_at)) / 1000) + '. Now: ' + why + '.' + FOOT; next = '';\n  }\n  return { save, text, open_alert: next, opened_at: text ? new Date(next ? since : now).toISOString() : row.opened_at || null };\n}\n// The regular look for machines that have stopped reporting. Returns a message or null.\nfunction onTick(row, now) {\n  const seen = ms(row.last_seen);\n  if (!row.watch_silence || !seen || row.open_alert === 'silent' || now - seen <= SILENT * 1000) return null;\n  return { text: problem(row.name || row.machine, 'silent', 'Last word: ' + row.verdict + ' (' + row.why + ').', seen), open_alert: 'silent', opened_at: new Date(seen).toISOString() };\n}\n// n8n part. Either a reading came in (webhook), or it is the regular look for silent machines (schedule).\nconst now = Date.now();\nconst rows = $input.all().map(i => i.json);\nif ($('Reading in').isExecuted) {\n  const row = rows[0] || {}, b = $('Reading in').first().json.body || {};\n  const refuse = (status, error) => [{ json: { from_machine: true, good: false, status, reply: { ok: false, error }, text: '' } }];\n  if (!row.machine) return refuse(401, 'unknown key');           // which machine it is comes from the key, never from the request\n  const known = [...NORMAL, ...Object.keys(HOLD)];\n  if (!known.includes(b.verdict)) return refuse(400, 'verdict must be one of ' + known.join(', '));\n  const why = typeof b.why === 'string' ? b.why.slice(0, 300) : '';\n  const r = onReading(row, b.verdict, why, now);\n  return [{ json: { from_machine: true, good: true, status: 200, reply: { ok: true, alert: !!r.text }, row_id: row.id, ...r.save, text: r.text, open_alert: r.open_alert, opened_at: r.opened_at } }];\n}\nreturn rows.filter(r => r.machine).map(r => ({ r, t: onTick(r, now) })).filter(x => x.t).map(x => ({ json: { from_machine: false, good: true, row_id: x.r.id, ...x.t } }));\n"
+      }
+    },
+    {
+      "id": "dfb57d89-e834-545c-a4af-85c61b5efb82",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        224,
+        224
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0c3c2cfe-c8bd-5de1-842e-cba28bfb4b3e",
+      "name": "Machines to watch for silence",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        224
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "machine_watch"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "watch_silence",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "4887f867-e506-5920-9c85-a62f5f547e12",
+      "name": "Is it a reading?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.from_machine }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2962fd03-edb7-5cea-a3bb-e6f26992e015",
+      "name": "Key and reading OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.good }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2cae08ba-2490-5cba-9202-d3b55380087f",
+      "name": "Save the reading",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        -96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "machine_watch"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "verdict": "={{ $json.verdict }}",
+            "why": "={{ $json.why }}",
+            "since": "={{ $json.since }}",
+            "last_seen": "={{ $json.last_seen }}"
+          },
+          "schema": [
+            {
+              "id": "verdict",
+              "displayName": "verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "why",
+              "displayName": "why",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "since",
+              "displayName": "since",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_seen",
+              "displayName": "last_seen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ee77a5d5-d7d4-5c63-bcad-8f43f50ea2e3",
+      "name": "Answer: got it",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1568,
+        -96
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Apply the rules').first().json.reply) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f8c7d8d1-55dd-5ec1-b3d7-3f9ce1824488",
+      "name": "Answer: refused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.reply) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    },
+    {
+      "id": "7c7f1198-24a0-559e-994b-971131581aa1",
+      "name": "Anything to tell you?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.text }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a3f45234-8233-53c3-a162-426449ae963e",
+      "name": "Send the email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        320
+      ],
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "you@example.com",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.text.split('\\n')[0] }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "c7a822a4-78df-572a-8b90-d3d3c3a775f1",
+      "name": "Remember the alert",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "machine_watch"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Anything to tell you?').all()[$itemIndex].json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "open_alert": "={{ $('Anything to tell you?').all()[$itemIndex].json.open_alert }}",
+            "opened_at": "={{ $('Anything to tell you?').all()[$itemIndex].json.opened_at }}"
+          },
+          "schema": [
+            {
+              "id": "open_alert",
+              "displayName": "open_alert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "opened_at",
+              "displayName": "opened_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "61215438-ed36-535c-8cfc-4ac338b50966",
+      "name": "Read me first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "content": "## Machine watch\nA checker beside the machine posts its verdict here when it changes, and once a minute.\n\n**One email** when a problem starts, **one** when it ends. Ten minutes of silence counts as a problem too.\n\n**Before you turn it on:** make the **machine_watch** table, pick your email account in **Send the email**, and set your time zone at the top of **Apply the rules**. The steps are in the repo's n8n folder.\n\nOnly the SHA-256 of each key is stored.",
+        "color": 4,
+        "width": 640,
+        "height": 300
+      }
+    }
+  ],
+  "connections": {
+    "Reading in": {
+      "main": [
+        [
+          {
+            "node": "Hash the key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash the key": {
+      "main": [
+        [
+          {
+            "node": "Find the machine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the machine": {
+      "main": [
+        [
+          {
+            "node": "Apply the rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply the rules": {
+      "main": [
+        [
+          {
+            "node": "Is it a reading?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Anything to tell you?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Machines to watch for silence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Machines to watch for silence": {
+      "main": [
+        [
+          {
+            "node": "Apply the rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it a reading?": {
+      "main": [
+        [
+          {
+            "node": "Key and reading OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key and reading OK?": {
+      "main": [
+        [
+          {
+            "node": "Save the reading",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer: refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the reading": {
+      "main": [
+        [
+          {
+            "node": "Answer: got it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to tell you?": {
+      "main": [
+        [
+          {
+            "node": "Send the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the email": {
+      "main": [
+        [
+          {
+            "node": "Remember the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 60
+  },
+  "active": false
+}

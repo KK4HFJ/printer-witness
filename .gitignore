@@ -1,0 +1,16 @@
+# passwords and keys
+settings.h
+.env
+# your own recordings and limits
+history*.csv
+limits*.json
+events.jsonl
+*.log
+backup/
+# compiled firmware can hold a Wi-Fi password
+*.bin
+build/
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
