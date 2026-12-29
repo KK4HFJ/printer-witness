@@ -1,0 +1,3 @@
+# Scripts must keep Linux line endings, or they will not run on a Raspberry Pi
+*.sh text eol=lf
+*.py text eol=lf
