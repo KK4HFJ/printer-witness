@@ -19,8 +19,8 @@ It only watches. It can't start, pause or stop a print.
   it: still is mostly under 6.6 mg, and printing is mostly over 23.1. I haven't repeated the stop test with the new mount yet.
 - It hasn't caught a real stall yet.
 
-**Planned:** humidity, because damp filament can spoil a print. An SHTC3 will replace the DS18B20 and read temperature and
-humidity. It isn't in this code yet.
+**Coming soon: humidity.** Damp filament can spoil a print, so an SHTC3 will replace the DS18B20 and read both temperature
+and humidity.
 
 ## What it won't do
 
