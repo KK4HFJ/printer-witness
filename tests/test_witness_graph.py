@@ -16,8 +16,17 @@ class Comm:
     def __init__(self): self.last_temperature = types.SimpleNamespace(_custom={"Humidity": (18.0, None)})
 
 
-def fed(*messages):
-    g = wg.WitnessGraph()
+class Settings(dict):
+    saves = 0
+    def get(self, path, merged=False): return dict.get(self, path[0])
+    def set(self, path, value): self[path[0]] = value
+    def save(self): self.saves += 1
+    get_boolean = get
+    set_boolean = set
+
+
+def fed(*messages, settings=None):
+    g = wg.WitnessGraph(); g._settings = Settings() if settings is None else settings
     for m in messages: g.on_message("t", m if isinstance(m, (str, bytes)) else json.dumps(m).encode(), retained=False)
     return g
 
@@ -31,6 +40,23 @@ def test_a_box_without_humidity():
 def test_a_box_with_an_shtc3_uses_its_temperature():
     assert fed({"temp": 31.0, "air": 26.5, "humidity": 18, "shake": 6}).now()["Enclosure"] == 26.5
     assert fed({"temp": 31.0, "air": None, "humidity": None, "shake": 6}).now() == {"Enclosure": 31.0, "Humidity": None, "Vibration": 6.0}
+
+def test_a_dead_shtc3_leaves_a_gap_and_not_the_other_temperature():
+    alive, dead = {"temp": 31.0, "air": 26.5, "humidity": 18, "shake": 6}, {"temp": 31.0, "air": None, "humidity": None, "shake": 6}
+    kept = Settings(); g = fed(alive, alive, dead, settings=kept)
+    assert g.now() == {"Enclosure": None, "Humidity": None, "Vibration": 6.0}
+    assert kept == {"shtc3_seen": True} and kept.saves == 1            # saved once, not every second
+    g.on_message("t", json.dumps(alive)); assert g.now()["Enclosure"] == 26.5
+
+def test_an_shtc3_that_is_dead_after_a_restart_is_still_a_gap():
+    g = wg.WitnessGraph(); g._settings = Settings(shtc3_seen=True, topic="t")
+    g._logger = types.SimpleNamespace(error=lambda *a: None, info=lambda *a: None)
+    g._plugin_manager = types.SimpleNamespace(get_helpers=lambda *a: None, get_plugin_info=lambda key: None)
+    g.on_after_startup(); g.on_message("t", json.dumps({"temp": 31.0, "air": None, "shake": 6}))
+    assert g.now()["Enclosure"] is None
+
+def test_the_two_temperatures_are_never_averaged_together():
+    assert fed({"temp": 31.0, "air": None}, {"temp": 31.0, "air": 26.5}).now()["Enclosure"] == 26.5
 
 def test_a_dead_sensor_is_never_a_steady_line():
     c = Comm(); got = fed(GOOD, GOOD, {**GOOD, "humidity": None}).on_temperatures(c, dict(NOZZLE))
@@ -52,12 +78,6 @@ def test_no_printer_temperatures_means_nothing_to_add_to():
     assert fed(GOOD).on_temperatures(Comm(), {}) == {}
 
 def test_the_lines_are_set_up_once_with_their_own_units():
-    class Settings(dict):
-        def get(self, path, merged=False): return dict.get(self, path[0])
-        def set(self, path, value): self[path[0]] = value
-        def save(self): pass
-        get_boolean = get
-        set_boolean = set
     mine = {"identifier": "Humidity actual", "label": "mine"}
     for before in ([], [mine]):
         graph = Settings(name_map=list(before))

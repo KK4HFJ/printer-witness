@@ -15,7 +15,7 @@ import octoprint.plugin
 
 # names on the wire (the first one with a number wins), line's name in OctoPrint, label on the graph, color,
 # and how to write a number (Plotly Temp Graph puts degrees C on everything unless told otherwise)
-# "air" is the SHTC3, for boxes that have one. "temp" is the DS18B20.
+# "air" is the SHTC3, for boxes that have one. "temp" is the DS18B20. Once an SHTC3 has been seen, "temp" is never used.
 LINES = ((("air", "temp"), "Enclosure", "Enclosure \u00b0C", "#c2255c", ""),
          (("humidity",), "Humidity", "Humidity %", "#0b7285", "<b>%{y:.1f}%</b> "),
          (("shake",), "Vibration", "Vibration mg", "#868e96", "<b>%{y:.1f} mg</b> "))
@@ -27,12 +27,14 @@ class WitnessGraph(octoprint.plugin.StartupPlugin, octoprint.plugin.SettingsPlug
 
     def __init__(self):
         self._lock, self._recent, self._at, self._told = threading.Lock(), deque(maxlen=SMOOTH), None, False
+        self._shtc3 = False                             # has this box ever sent an SHTC3 temperature?
 
     def get_settings_defaults(self):
-        return {"topic": "lab/witness/printer/now", "lines_added": False}
+        return {"topic": "lab/witness/printer/now", "lines_added": False, "shtc3_seen": False}
 
     # ---------- starting ----------
     def on_after_startup(self):
+        self._shtc3 = self._settings.get_boolean(["shtc3_seen"])
         helpers = self._plugin_manager.get_helpers("mqtt", "mqtt_subscribe")
         if not helpers or "mqtt_subscribe" not in helpers:
             self._logger.error("The MQTT plugin is missing or turned off, so there is nothing to draw")
@@ -73,15 +75,31 @@ class WitnessGraph(octoprint.plugin.StartupPlugin, octoprint.plugin.SettingsPlug
         try:
             said = json.loads(payload)
             reading = {}
+            first = not self._shtc3 and type(said.get("air")) in (int, float) and math.isfinite(said["air"])
             for wires, name, *_ in LINES:
+                if "air" in wires and (first or self._shtc3):
+                    wires = ("air",)                    # a dead SHTC3 leaves a gap, not the other sensor's temperature
                 good = [float(said[w]) for w in wires if type(said.get(w)) in (int, float) and math.isfinite(said[w])]
                 if good:
                     reading[name] = good[0]
         except (ValueError, TypeError, AttributeError, OverflowError):
             return
         with self._lock:
+            if first:
+                self._shtc3 = True
+                self._recent.clear()                    # don't average the two sensors together
             self._recent.append(reading)
             self._at = time.monotonic()
+        if first:
+            self.remember_shtc3()
+
+    def remember_shtc3(self):
+        """A box says the same thing for a dead SHTC3 as for none at all, so keep this through restarts."""
+        try:
+            self._settings.set_boolean(["shtc3_seen"], True)
+            self._settings.save()
+        except Exception:
+            self._logger.exception("Couldn't save that this box has an SHTC3")
 
     def now(self):
         """{line's name: number, or None when the box is silent or that sensor is dead}"""
@@ -120,7 +138,7 @@ class WitnessGraph(octoprint.plugin.StartupPlugin, octoprint.plugin.SettingsPlug
 
 
 __plugin_name__ = "Witness Graph"
-__plugin_version__ = "0.1.1"
+__plugin_version__ = "0.1.2"
 __plugin_description__ = "Shows the printer witness's temperature, humidity and vibration on the temperature graph"
 __plugin_author__ = "Steve Spence, KK4HFJ"
 __plugin_license__ = "MIT"
