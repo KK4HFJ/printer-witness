@@ -43,7 +43,7 @@ the same two signal wires.
 
 ## How it works
 
-![The box and OctoPrint both report to the checker, and the checker reports to n8n, which sends the email](images/how-it-works.png)
+![The box sends vibration, temperature and humidity to the checker, and OctoPrint sends its state. The checker reports to n8n, which sends the email. The readings can also go on OctoPrint's graph](images/how-it-works.png)
 
 The box sends its readings over MQTT once a second:
 
@@ -81,7 +81,7 @@ their own license, which doesn't allow selling them.
 
 Unplug USB first. Everything runs on 3.3 volts.
 
-![Wiring of the GY-521 and the DS18B20 to the ESP32-S3](images/wiring.png)
+![Wiring of the GY-521, the SHTC3 and the DS18B20 to the ESP32-S3](images/wiring.png)
 
 | Part | Pin | ESP32-S3 |
 |---|---|---|
@@ -98,7 +98,7 @@ Unplug USB first. Everything runs on 3.3 volts.
 | DS18B20 | Yellow | GPIO 4 |
 | 4.7k resistor | Either end | GPIO 4 to 3V3 |
 
-The picture doesn't show the SHTC3. It shares GPIO 8 and 9 with the GY-521, so both pins need a wire to each sensor. Each
+The SHTC3 shares all four wires with the GY-521, so each of those four pins needs a wire to both sensors. Each
 sensor works without the other, but the checker needs the GY-521 and says "blind" without it.
 
 The DS18B20 is still what sets off "hot". To build a box without one, change `NO_DS18B20` to `true` near the top of
