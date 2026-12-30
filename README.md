@@ -16,7 +16,11 @@ It only watches. It can't start, pause or stop a print.
 - In a stop test, the printer held still while OctoPrint still said it was printing. The email went out 1 minute 44 seconds
   after the printer stopped. The test is [included](stop-alert-test.gcode).
 - That was with the sensor held on by a paper clip. It now has a printed mount, and the checker has learned the printer with
-  it: still is mostly under 6.6 mg, and printing is mostly over 23.1. I haven't repeated the stop test with the new mount yet.
+  it: still is mostly under 6.6 mg, and printing is mostly over 23.1.
+- I repeated the stop test with the new mount on December 30. The email went out just under 2 minutes after the printer
+  stopped, and a second one said when it was moving again.
+- A long pause in a print, such as a filament change, will also send the email.
+- The readings can now show on [OctoPrint's temperature graph](#7-see-it-on-octoprints-graph-optional).
 - It hasn't caught a real stall yet.
 
 **Coming soon: humidity.** Damp filament can spoil a print, so an SHTC3 will replace the DS18B20 and read both temperature
@@ -170,14 +174,16 @@ on their own scale above the nozzle and bed. The humidity line stays empty until
 It has been running with my Prusa MK3S+ on OctoPrint 2.0.3 since December 30, 2026. The temperature and humidity lines work
 there, using a test version of the sketch that reads an SHTC3. **I haven't seen the vibration line on the real printer yet**,
 because that sensor was unplugged at the time, and I haven't watched the graph through a print. The picture shows made-up
-readings from a simulated printer. The plugin passed the same checks on 1.11.8. It has to reach inside OctoPrint to stop a dead sensor from looking like a steady one, so
-check that a line still stops after you update OctoPrint.
+readings from a simulated printer, where the plugin passed the same checks on OctoPrint 1.11.8.
+
+The plugin has to reach inside OctoPrint to stop a dead sensor from looking like a steady one, so check that a line still
+stops after you update OctoPrint.
 
 It needs two other plugins, and it all runs inside OctoPrint, so do this while the printer is idle:
 
 1. Make a backup in OctoPrint's settings.
-2. In the Plugin Manager, click **Get More**. OctoPrint may ask for your password again. Install **MQTT** (I used 0.8.20) and **Plotly Temp Graph** (0.1.11). Then install this one from its
-   address:
+2. In the Plugin Manager, click **Get More**. OctoPrint may ask for your password again. Install **MQTT**
+   (I used 0.8.20) and **Plotly Temp Graph** (0.1.11). Then install this one from its address:
 
        https://raw.githubusercontent.com/KK4HFJ/printer-witness/main/octoprint/witness_graph.py
 
@@ -187,6 +193,14 @@ It needs two other plugins, and it all runs inside OctoPrint, so do this while t
    On the Status & Last Will tab, turn off "Activate Last Will & Status publication". All four are on by default, and all four
    send messages, which a read-only login isn't allowed to do.
 5. Restart OctoPrint once more. If the printer doesn't reconnect by itself, connect it.
+
+To make a read-only login on a Mosquitto broker that uses a password file and an access list, add this to the access list:
+
+    user octoprint
+    topic read lab/witness/#
+
+Then set its password with `mosquitto_passwd <your password file> octoprint`, and have Mosquitto reload its settings. Use a
+new password, because OctoPrint keeps it in its settings and backups.
 
 - The graph gets a new point whenever the printer reports its temperatures, and OctoPrint only keeps the recent ones.
 - If a sensor or the box goes quiet, its line stops within about 10 seconds. An open page may join the two ends when the
