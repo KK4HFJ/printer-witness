@@ -33,8 +33,8 @@ It only watches. It can't start, pause or stop a print.
 - It hasn't caught a real stall yet.
 
 **New in sketch 0.2:** temperature and humidity from an SHTC3. Since December 30 it has been running on the real box together
-with the GY-521, on the same two signal wires. With the printer idle, all the readings came through and the vibration sensor
-still gave its 200 readings a second. **I haven't watched a print with both connected yet.**
+with the GY-521, on the same two signal wires. All the readings come through, idle and during a print, and the vibration
+sensor still gives its 200 readings a second.
 
 ## What it won't do
 
@@ -202,9 +202,10 @@ over a minute, then holds still for 5 minutes. It uses no filament and heats the
 `octoprint/witness_graph.py` is a small OctoPrint plugin. It puts the box's temperature, humidity and vibration on the
 Temperature tab, on their own scale above the nozzle and bed. Without an SHTC3, there is no humidity line.
 
-It has been running with my Prusa MK3S+ on OctoPrint 2.0.3 since December 30, 2026, and all three lines work there. I've seen
-the temperature and humidity lines during a print, and the vibration line only with the printer idle so far. The picture shows
-made-up readings from a simulated printer, where the plugin passed the same checks on OctoPrint 1.11.8.
+It has been running with my Prusa MK3S+ on OctoPrint 2.0.3 since December 30, 2026, and all three lines work there,
+idle and during a print. The picture is from a real print that day: humidity is teal, temperature is red and vibration is grey.
+The vibration line jumps when the printer starts to move. The plugin also passed its checks on OctoPrint 1.11.8 with a
+simulated printer.
 
 Once the plugin has seen an SHTC3, the temperature line only ever shows that sensor. If the SHTC3 dies, the line stops instead
 of switching to the DS18B20. If you take the SHTC3 off for good, stop OctoPrint, delete `shtc3_seen: true` under `witness_graph`
