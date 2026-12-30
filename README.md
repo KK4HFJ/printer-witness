@@ -15,9 +15,12 @@ It only watches. It can't start, pause or stop a print.
 - In use on one printer, a Prusa MK3S+, since December 23, 2026.
 - In a stop test, the printer held still while OctoPrint still said it was printing. The email went out 1 minute 44 seconds
   after the printer stopped. The test is [included](stop-alert-test.gcode).
-- That was with the sensor held on by a paper clip. The printed mount is new, and the checker hasn't learned the printer with
-  it yet.
+- That was with the sensor held on by a paper clip. It now has a printed mount, and the checker has learned the printer with
+  it: still is mostly under 6.6 mg, and printing is mostly over 23.1. I haven't repeated the stop test with the new mount yet.
 - It hasn't caught a real stall yet.
+
+**Planned:** humidity, because damp filament can spoil a print. An SHTC3 will replace the DS18B20 and read temperature and
+humidity. It isn't in this code yet.
 
 ## What it won't do
 
