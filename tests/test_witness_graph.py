@@ -50,3 +50,23 @@ def test_an_old_message_kept_by_the_broker_is_ignored():
 
 def test_no_printer_temperatures_means_nothing_to_add_to():
     assert fed(GOOD).on_temperatures(Comm(), {}) == {}
+
+def test_the_lines_are_set_up_once_with_their_own_units():
+    class Settings(dict):
+        def get(self, path, merged=False): return dict.get(self, path[0])
+        def set(self, path, value): self[path[0]] = value
+        def save(self): pass
+        get_boolean = get
+        set_boolean = set
+    mine = {"identifier": "Humidity actual", "label": "mine"}
+    for before in ([], [mine]):
+        graph = Settings(name_map=list(before))
+        info = types.SimpleNamespace(enabled=True, implementation=types.SimpleNamespace(_settings=graph))
+        w = wg.WitnessGraph()
+        w._settings, w._plugin_manager = Settings(), types.SimpleNamespace(get_plugin_info=lambda key: info)
+        w.add_lines(); w.add_lines()
+        lines = {x["identifier"]: x for x in graph["name_map"]}
+        assert len(graph["name_map"]) == 3 and lines["Vibration actual"]["hover_template"] == "<b>%{y:.1f} mg</b> "
+        assert lines["Enclosure actual"]["hover_template"] == ""           # degrees C is the default
+        if before: assert lines["Humidity actual"] == mine                 # yours to change
+        else: assert lines["Humidity actual"]["hover_template"] == "<b>%{y:.1f}%</b> "

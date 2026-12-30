@@ -1,0 +1,31 @@
+/* OctoPrint enables and disables these buttons itself; this only colors them. */
+
+/* Print can't be pressed (job running, or no file loaded): gray */
+#job_print[disabled] {
+    color: #777;
+    text-shadow: none;
+    background: #d0d0d0;
+    border-color: #bbb;
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+/* Pause / Resume can be pressed: yellow */
+#job_pause:not([disabled]) {
+    color: #222;
+    text-shadow: none;
+    background: #ffd21f;
+    border-color: #d1a800;
+}
+#job_pause:not([disabled]):hover,
+#job_pause:not([disabled]):focus { background: #f2c200; }
+
+/* Cancel can be pressed: red */
+#job_cancel:not([disabled]) {
+    color: #fff;
+    text-shadow: none;
+    background: #c9302c;
+    border-color: #96211e;
+}
+#job_cancel:not([disabled]):hover,
+#job_cancel:not([disabled]):focus { background: #a82824; }

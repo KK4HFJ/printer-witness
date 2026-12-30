@@ -1,10 +1,19 @@
 # printer-witness
 
-**OctoPrint knows what it sent to your 3D printer. It doesn't know whether the printer moved.** This project checks.
+**OctoPrint knows what it sent to your 3D printer. It doesn't know whether the printer moved, or how warm and damp the air
+around it is.** This project measures all three.
 
-An ESP32-S3 with a vibration sensor sits on the printer's frame. A small Python program next to OctoPrint compares the
-shaking with what OctoPrint says. If OctoPrint says "printing" and the frame has been still for about two minutes, you can
-get an email.
+An ESP32-S3 on the printer reads three things, once a second:
+
+| Reading | What it's for |
+|---|---|
+| **Vibration** | Is the printer really moving? If OctoPrint says "printing" and the frame has been still for about two minutes, you can get an email |
+| **Temperature** | How warm is it around the printer? At 60 °C or more at the DS18B20, you can get an email |
+| **Humidity** | How damp is the air? Damp filament can spoil a print |
+
+All three can be drawn on [OctoPrint's temperature graph](#7-see-it-on-octoprints-graph-optional), above the nozzle and bed. A
+small Python program next to OctoPrint compares the box's readings with what OctoPrint says, and that's where the emails start.
+Humidity is only shown for now: nothing warns you when it's high.
 
 It only watches. It can't start, pause or stop a print.
 
@@ -20,12 +29,12 @@ It only watches. It can't start, pause or stop a print.
 - I repeated the stop test with the new mount on December 30. The email went out just under 2 minutes after the printer
   stopped, and a second one said when it was moving again.
 - A long pause in a print, such as a filament change, will also send the email.
-- The readings can now show on [OctoPrint's temperature graph](#7-see-it-on-octoprints-graph-optional).
+- Temperature and humidity have been on OctoPrint's graph since December 30, including during a print.
 - It hasn't caught a real stall yet.
 
-**New in sketch 0.2: humidity.** Damp filament can spoil a print, so the box can now read temperature and humidity from an
-SHTC3. I've run the new sketch on the real box with the GY-521 alone and with the SHTC3 alone, and both worked. **I haven't
-run the two together yet**, and they share the same two signal wires.
+**New in sketch 0.2:** temperature and humidity from an SHTC3. I've run the new sketch on the real
+box with the GY-521 alone and with the SHTC3 alone, and both worked. **I haven't run the two together yet**, and they share
+the same two signal wires.
 
 ## What it won't do
 
@@ -36,8 +45,14 @@ run the two together yet**, and they share the same two signal wires.
 
 ![The box and OctoPrint both report to the checker, and the checker reports to n8n, which sends the email](images/how-it-works.png)
 
-The box reads the vibration sensor 200 times a second and sends one number each second over MQTT. The number is in mg,
-thousandths of a g. Gravity drops out in the math, so the sensor can sit at any angle.
+The box sends its readings over MQTT once a second:
+
+- **Vibration:** it reads the sensor 200 times a second and sends one number, in mg, thousandths of a g. Gravity drops out in
+  the math, so the sensor can sit at any angle.
+- **Temperature:** in °C, from the DS18B20, the SHTC3 or both.
+- **Humidity:** in percent, from the SHTC3.
+
+The checker turns the vibration, the DS18B20's temperature and OctoPrint's state into one verdict:
 
 | Verdict | What it means |
 |---|---|
@@ -52,7 +67,7 @@ thousandths of a g. Gravity drops out in the math, so the sensor can sit at any 
 
 - ESP32-S3 dev board with a USB socket marked COM or UART
 - GY-521 module (MPU-6050 accelerometer)
-- SHTC3 temperature and humidity sensor, optional
+- SHTC3 temperature and humidity sensor. The box works without it, but then there is no humidity
 - DS18B20 temperature sensor, and a 4.7k resistor if its board doesn't have one
 - OctoPrint on a Linux computer, such as a Raspberry Pi
 - An MQTT broker, such as Mosquitto
@@ -184,12 +199,12 @@ over a minute, then holds still for 5 minutes. It uses no filament and heats the
 
 ![OctoPrint's Temperature tab, with vibration, enclosure temperature and humidity in the top half](images/octoprint-graph.png)
 
-`octoprint/witness_graph.py` is a small OctoPrint plugin. It puts the box's vibration and temperature on the Temperature tab,
-on their own scale above the nozzle and bed. The humidity line stays empty until your box has a humidity sensor.
+`octoprint/witness_graph.py` is a small OctoPrint plugin. It puts the box's temperature, humidity and vibration on the
+Temperature tab, on their own scale above the nozzle and bed. Without an SHTC3, there is no humidity line.
 
 It has been running with my Prusa MK3S+ on OctoPrint 2.0.3 since December 30, 2026. The temperature and humidity lines work
 there, with an SHTC3 on the box. **I haven't seen the vibration line on the real printer yet**,
-because that sensor was unplugged at the time, and I haven't watched the graph through a print. The picture shows made-up
+because that sensor was unplugged at the time. The picture shows made-up
 readings from a simulated printer, where the plugin passed the same checks on OctoPrint 1.11.8.
 
 The plugin has to reach inside OctoPrint to stop a dead sensor from looking like a steady one, so check that a line still
@@ -222,6 +237,16 @@ new password, because OctoPrint keeps it in its settings and backups.
 - If a sensor or the box goes quiet, its line stops within about 10 seconds. An open page may join the two ends when the
   readings return. Refresh it to see the gap.
 - To undo it, disable the three plugins and restart OctoPrint.
+
+### Colored job buttons (optional)
+
+`octoprint/job-button-colors` is a separate little plugin with nothing to do with the sensor. While a job is running, it makes
+Print gray, Pause yellow and Cancel red, so it's harder to press the wrong one. It only changes colors: OctoPrint still decides
+when each button works. I use it on OctoPrint 2.0.3.
+
+To install it, give the Plugin Manager this address, then restart OctoPrint while the printer is idle:
+
+    https://raw.githubusercontent.com/KK4HFJ/printer-witness/main/octoprint/job-button-colors/OctoPrint-JobButtonColors-1.0.0.zip
 
 ## MQTT topics
 

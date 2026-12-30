@@ -13,11 +13,12 @@ from collections import deque
 
 import octoprint.plugin
 
-# names on the wire (the first one with a number wins), line's name in OctoPrint, label on the graph, color
+# names on the wire (the first one with a number wins), line's name in OctoPrint, label on the graph, color,
+# and how to write a number (Plotly Temp Graph puts degrees C on everything unless told otherwise)
 # "air" is the SHTC3, for boxes that have one. "temp" is the DS18B20.
-LINES = ((("air", "temp"), "Enclosure", "Enclosure \u00b0C", "#c2255c"),
-         (("humidity",), "Humidity", "Humidity %", "#0b7285"),
-         (("shake",), "Vibration", "Vibration mg", "#868e96"))
+LINES = ((("air", "temp"), "Enclosure", "Enclosure \u00b0C", "#c2255c", ""),
+         (("humidity",), "Humidity", "Humidity %", "#0b7285", "<b>%{y:.1f}%</b> "),
+         (("shake",), "Vibration", "Vibration mg", "#868e96", "<b>%{y:.1f} mg</b> "))
 STALE_S = 10        # no message for this long: the lines stop
 SMOOTH = 5          # draw the average of this many messages
 
@@ -54,10 +55,10 @@ class WitnessGraph(octoprint.plugin.StartupPlugin, octoprint.plugin.SettingsPlug
             theirs = graph.implementation._settings
             lines = [dict(x) for x in theirs.get(["name_map"], merged=True)]
             have = {x.get("identifier") for x in lines}
-            for _, name, label, color in LINES:
+            for _, name, label, color, number in LINES:
                 if f"{name} actual" not in have:
                     lines.append({"identifier": f"{name} actual", "label": label, "color": color, "hover_color": "",
-                                  "hover_template": "", "hidden": False, "use_fahrenheit": False, "use_sub_plot": True})
+                                  "hover_template": number, "hidden": False, "use_fahrenheit": False, "use_sub_plot": True})
             theirs.set(["name_map"], lines)
             theirs.save()
             self._settings.set_boolean(["lines_added"], True)
@@ -119,7 +120,7 @@ class WitnessGraph(octoprint.plugin.StartupPlugin, octoprint.plugin.SettingsPlug
 
 
 __plugin_name__ = "Witness Graph"
-__plugin_version__ = "0.1.0"
+__plugin_version__ = "0.1.1"
 __plugin_description__ = "Shows the printer witness's temperature, humidity and vibration on the temperature graph"
 __plugin_author__ = "Steve Spence, KK4HFJ"
 __plugin_license__ = "MIT"
