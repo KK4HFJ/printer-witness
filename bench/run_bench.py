@@ -119,7 +119,7 @@ class Mqtt:
 def basics(q):
     q.status("online", "online", 10)
     about = json.loads(q.got.get("about", "{}"))
-    ok("says what it is", about.get("kind") == "witness" and about.get("controls") == [] and [m["name"] for m in about.get("measures", [])] == ["shake", "temp"], about.get("chip"))
+    ok("says what it is", about.get("kind") == "witness" and about.get("controls") == [] and [m["name"] for m in about.get("measures", [])] == ["shake", "temp", "air", "humidity"], about.get("chip"))
     got = q.listen(20); gaps = [b[0] - a[0] for a, b in zip(got, got[1:])]
     ok("speaks once a second", 18 <= len(got) <= 22 and max(gaps, default=9) < 1.6, f"{len(got)} in 20 s, longest gap {max(gaps, default=0):.2f} s")
     ns = [d["n"] for _, d in got]; ok("none missed", ns == list(range(ns[0], ns[0] + len(ns))) if ns else False)
@@ -130,6 +130,7 @@ def t_bare(b, q):
     got = basics(q)
     ok("no vibration sensor reads null, not zero", got and all(d["shake"] is None and d["sensor"] == "no answer" for d in got))
     ok("no temperature sensor reads null", got and all(d["temp"] is None and d["hot"] is False for d in got))
+    ok("no humidity sensor reads null", got and all(d["air"] is None and d["humidity"] is None for d in got))
     b.send("HANG"); b.wait("BENCH HANGING", 3); t = time.time(); b.config(20); ok("stuck program restarts by itself", True, f"{time.time() - t:.0f} s with reconnecting")
     q.got.pop("status", None); time.sleep(1); b.send("DIE"); b.wait("BENCH DYING", 3); q.status("dead board reported offline", "offline", 45)
 

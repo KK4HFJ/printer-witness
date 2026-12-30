@@ -12,6 +12,9 @@ It only watches. It can't start, pause or stop a print.
 
 ## Status
 
+**This is the `shtc3` branch.** Its sketch, version 0.2, also reads an SHTC3 humidity sensor. I've compiled it and run it against
+simulated sensors, but not with a real SHTC3 yet. The `main` branch has the sketch that's in use.
+
 - In use on one printer, a Prusa MK3S+, since December 23, 2026.
 - In a stop test, the printer held still while OctoPrint still said it was printing. The email went out 1 minute 44 seconds
   after the printer stopped. The test is [included](stop-alert-test.gcode).
@@ -19,8 +22,7 @@ It only watches. It can't start, pause or stop a print.
   it: still is mostly under 6.6 mg, and printing is mostly over 23.1. I haven't repeated the stop test with the new mount yet.
 - It hasn't caught a real stall yet.
 
-**Coming soon: humidity.** Damp filament can spoil a print, so an SHTC3 will replace the DS18B20 and read both temperature
-and humidity.
+**Humidity:** damp filament can spoil a print, so this version can read temperature and humidity from an SHTC3.
 
 ## What it won't do
 
@@ -47,6 +49,7 @@ thousandths of a g. Gravity drops out in the math, so the sensor can sit at any 
 
 - ESP32-S3 dev board with a USB socket marked COM or UART
 - GY-521 module (MPU-6050 accelerometer)
+- SHTC3 temperature and humidity sensor, optional
 - DS18B20 temperature sensor, and a 4.7k resistor if its board doesn't have one
 - OctoPrint on a Linux computer, such as a Raspberry Pi
 - An MQTT broker, such as Mosquitto
@@ -68,10 +71,20 @@ Unplug USB first. Everything runs on 3.3 volts.
 | GY-521 | GND | GND |
 | GY-521 | SDA | GPIO 8 |
 | GY-521 | SCL | GPIO 9 |
+| SHTC3 | + | 3V3 |
+| SHTC3 | − | GND |
+| SHTC3 | SDA | GPIO 8 |
+| SHTC3 | SCL | GPIO 9 |
 | DS18B20 | Red | 3V3 |
 | DS18B20 | Black | GND |
 | DS18B20 | Yellow | GPIO 4 |
 | 4.7k resistor | Either end | GPIO 4 to 3V3 |
+
+The picture doesn't show the SHTC3. It shares GPIO 8 and 9 with the GY-521, so both pins need a wire to each sensor. Each
+sensor works without the other, but the checker needs the GY-521 and says "blind" without it.
+
+The DS18B20 is still what sets off "hot". To build a box without one, change `NO_DS18B20` to `true` near the top of
+`witness.ino`, and the SHTC3 does both jobs. "Hot" then means hot where the SHTC3 is.
 
 Go by the labels on your own sensor, because pin order and wire colors vary. If the DS18B20 gets hot, it's in backward.
 Unplug it right away.
@@ -95,9 +108,10 @@ To see it work, listen from any computer with the Mosquitto tools:
 
 You should see a message like this every second:
 
-    lab/witness/printer/now {"n":31,"shake":3.9,"sensor":"ok","samples":200,"temp":24.94,"hot":false,"up":54}
+    lab/witness/printer/now {"n":31,"shake":3.9,"sensor":"ok","samples":200,"temp":24.94,"hot":false,"air":23.73,"humidity":18.0,"up":54}
 
 Pull the SDA wire off, and `shake` should change to `null`, never to zero. A dead sensor must not look like a still printer.
+Without an SHTC3, `air` and `humidity` stay `null`.
 
 ## 3. Mount it
 
