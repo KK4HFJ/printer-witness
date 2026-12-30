@@ -71,7 +71,7 @@ The checker turns the vibration, the DS18B20's temperature and OctoPrint's state
 - DS18B20 temperature sensor, and a 4.7k resistor if its board doesn't have one
 - OctoPrint on a Linux computer, such as a Raspberry Pi
 - An MQTT broker, such as Mosquitto
-- n8n on a **different** computer, only if you want the emails
+- n8n, only if you want the emails. It's best on a different computer, so it can also tell you if the Pi goes down
 
 **Printed parts for the MK3S+:** the sensor clip, ESP32 case and cap are
 [on Printables](https://www.printables.com/model/1986796-snap-on-vibration-sensor-package-for-the-prusa-mk3). They have
@@ -183,8 +183,8 @@ To undo it: `sudo ./autostart.sh remove witness`
 The checker can post its verdict to a web address at every change and once a minute. The [n8n folder](n8n/) has a workflow
 that turns those into emails, with one when a problem starts and one when it ends.
 
-n8n should run on a different computer. If the Pi loses power, nothing on the Pi can tell you, so n8n has to notice the
-silence.
+n8n can run on the same computer, but a different one is better. If the Pi loses power, nothing on the Pi can tell you, so n8n
+has to notice the silence.
 
 ## 6. Stop the printer on purpose
 
