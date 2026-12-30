@@ -160,6 +160,35 @@ over a minute, then holds still for 5 minutes. It uses no filament and heats the
 - Clear the bed.
 - Stay beside the printer the whole time.
 
+## 7. See it on OctoPrint's graph (optional)
+
+![OctoPrint's Temperature tab, with vibration, enclosure temperature and humidity in the top half](images/octoprint-graph.png)
+
+`octoprint/witness_graph.py` is a small OctoPrint plugin. It puts the box's vibration and temperature on the Temperature tab,
+on their own scale above the nozzle and bed. The humidity line stays empty until your box has a humidity sensor.
+
+**I haven't run it on a real printer yet.** The picture shows OctoPrint 2.0.3 with made-up readings from a simulated printer.
+It passed the same checks on 1.11.8. It has to reach inside OctoPrint to stop a dead sensor from looking like a steady one, so
+check that a line still stops after you update OctoPrint.
+
+It needs two other plugins, and it all runs inside OctoPrint, so do this while the printer is idle:
+
+1. Make a backup in OctoPrint's settings.
+2. In the Plugin Manager, install **MQTT** (I used 0.8.20) and **Plotly Temp Graph** (0.1.11). Then install this one from its
+   address:
+
+       https://raw.githubusercontent.com/KK4HFJ/printer-witness/main/octoprint/witness_graph.py
+
+3. Restart OctoPrint.
+4. In the MQTT plugin's settings, enter your broker's address and login. A login that can only read `lab/witness/#` is enough.
+   Turn off "Activate event messages", "Activate progress messages" and "Activate temperature messages", unless you want them.
+5. Restart OctoPrint once more, and connect the printer.
+
+- The graph gets a new point whenever the printer reports its temperatures, and OctoPrint only keeps the recent ones.
+- If a sensor or the box goes quiet, its line stops within about 10 seconds. An open page may join the two ends when the
+  readings return. Refresh it to see the gap.
+- To undo it, disable the three plugins and restart OctoPrint.
+
 ## MQTT topics
 
 | Topic | What it carries |
