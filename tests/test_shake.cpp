@@ -34,5 +34,13 @@ int main() {
   ok("a real 85.0 accepted", any && fabs(t - 85) < 0.001, t);
   uint8_t zero[9] = {0}, ones[9]; memset(ones, 255, 9);
   ok("line shorted low rejected", !readScratch(zero, t)); ok("nothing on the line rejected", !readScratch(ones, t));
+  ok("SHTC3 checksum, the datasheet's own example", sensirionCrc(0xBE, 0xEF) == 0x92);
+  uint8_t sht[6] = {0x64, 0x8B, 0, 0x2E, 0x14, 0}; sht[2] = sensirionCrc(sht[0], sht[1]); sht[5] = sensirionCrc(sht[3], sht[4]);
+  Air air = readAir(sht); ok("SHTC3 23.7 C decoded", air.ok && fabs(air.celsius - 23.73) < 0.01, air.celsius);
+  ok("SHTC3 18.0 % decoded", fabs(air.humidity - 18.0) < 0.01, air.humidity);
+  int caught = 0; for (int i = 0; i < 48; i++) { sht[i / 8] ^= 1 << i % 8; caught += !readAir(sht).ok; sht[i / 8] ^= 1 << i % 8; }
+  ok("any one wrong bit rejects both", caught == 48, caught);
+  uint8_t none[6], low[6] = {0}; memset(none, 255, 6);
+  ok("SHTC3 not there rejected", !readAir(none).ok); ok("SHTC3 line shorted low rejected", !readAir(low).ok);
   return bad;
 }

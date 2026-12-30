@@ -38,6 +38,25 @@ inline Shake boilDown(const Second &s, int wanted) {
   return {true, (float)mg, s.samples, "ok"};
 }
 
+// An SHTC3's six bytes: temperature, its checksum, humidity, its checksum. Either checksum wrong and neither is used.
+struct Air { bool ok = false; float celsius = 0, humidity = 0; };
+
+inline uint8_t sensirionCrc(uint8_t a, uint8_t b) {
+  uint8_t crc = 0xFF;
+  const uint8_t both[2] = {a, b};
+  for (uint8_t d : both) { crc ^= d; for (int k = 0; k < 8; k++) crc = crc & 0x80 ? crc << 1 ^ 0x31 : crc << 1; }
+  return crc;
+}
+
+inline Air readAir(const uint8_t d[6]) {
+  Air a;
+  if (sensirionCrc(d[0], d[1]) != d[2] || sensirionCrc(d[3], d[4]) != d[5]) return a;
+  a.celsius = -45 + 175 * (d[0] << 8 | d[1]) / 65536.0f;
+  a.humidity = 100 * (d[3] << 8 | d[4]) / 65536.0f;
+  a.ok = true;
+  return a;
+}
+
 // A DS18B20's nine bytes. False if the checksum is wrong or it is the 85.0 it shows before its first reading.
 inline bool readScratch(const uint8_t d[9], float &celsius) {
   uint8_t crc = 0, any = 0;

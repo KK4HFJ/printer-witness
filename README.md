@@ -23,8 +23,9 @@ It only watches. It can't start, pause or stop a print.
 - The readings can now show on [OctoPrint's temperature graph](#7-see-it-on-octoprints-graph-optional).
 - It hasn't caught a real stall yet.
 
-**Coming soon: humidity.** Damp filament can spoil a print, so an SHTC3 will replace the DS18B20 and read both temperature
-and humidity.
+**New in sketch 0.2: humidity.** Damp filament can spoil a print, so the box can now read temperature and humidity from an
+SHTC3. I've run the new sketch on the real box with the GY-521 alone and with the SHTC3 alone, and both worked. **I haven't
+run the two together yet**, and they share the same two signal wires.
 
 ## What it won't do
 
@@ -51,6 +52,7 @@ thousandths of a g. Gravity drops out in the math, so the sensor can sit at any 
 
 - ESP32-S3 dev board with a USB socket marked COM or UART
 - GY-521 module (MPU-6050 accelerometer)
+- SHTC3 temperature and humidity sensor, optional
 - DS18B20 temperature sensor, and a 4.7k resistor if its board doesn't have one
 - OctoPrint on a Linux computer, such as a Raspberry Pi
 - An MQTT broker, such as Mosquitto
@@ -72,10 +74,23 @@ Unplug USB first. Everything runs on 3.3 volts.
 | GY-521 | GND | GND |
 | GY-521 | SDA | GPIO 8 |
 | GY-521 | SCL | GPIO 9 |
+| SHTC3 | + | 3V3 |
+| SHTC3 | − | GND |
+| SHTC3 | SDA | GPIO 8 |
+| SHTC3 | SCL | GPIO 9 |
 | DS18B20 | Red | 3V3 |
 | DS18B20 | Black | GND |
 | DS18B20 | Yellow | GPIO 4 |
 | 4.7k resistor | Either end | GPIO 4 to 3V3 |
+
+The picture doesn't show the SHTC3. It shares GPIO 8 and 9 with the GY-521, so both pins need a wire to each sensor. Each
+sensor works without the other, but the checker needs the GY-521 and says "blind" without it.
+
+The DS18B20 is still what sets off "hot". To build a box without one, change `NO_DS18B20` to `true` near the top of
+`witness.ino`, and the SHTC3 does both jobs. "Hot" then means hot where the SHTC3 is.
+
+Don't expect the two temperatures to match. On my bench the DS18B20, which sits in the case with the ESP32, reads about 2 °C
+higher than the SHTC3. OctoPrint's graph shows the SHTC3 if there is one. The checker's record has the DS18B20.
 
 Go by the labels on your own sensor, because pin order and wire colors vary. If the DS18B20 gets hot, it's in backward.
 Unplug it right away.
@@ -99,9 +114,10 @@ To see it work, listen from any computer with the Mosquitto tools:
 
 You should see a message like this every second:
 
-    lab/witness/printer/now {"n":31,"shake":3.9,"sensor":"ok","samples":200,"temp":24.94,"hot":false,"up":54}
+    lab/witness/printer/now {"n":31,"shake":3.9,"sensor":"ok","samples":200,"temp":24.94,"hot":false,"air":23.73,"humidity":18.0,"up":54}
 
 Pull the SDA wire off, and `shake` should change to `null`, never to zero. A dead sensor must not look like a still printer.
+Without an SHTC3, `air` and `humidity` stay `null`.
 
 ## 3. Mount it
 
@@ -172,7 +188,7 @@ over a minute, then holds still for 5 minutes. It uses no filament and heats the
 on their own scale above the nozzle and bed. The humidity line stays empty until your box has a humidity sensor.
 
 It has been running with my Prusa MK3S+ on OctoPrint 2.0.3 since December 30, 2026. The temperature and humidity lines work
-there, using a test version of the sketch that reads an SHTC3. **I haven't seen the vibration line on the real printer yet**,
+there, with an SHTC3 on the box. **I haven't seen the vibration line on the real printer yet**,
 because that sensor was unplugged at the time, and I haven't watched the graph through a print. The picture shows made-up
 readings from a simulated printer, where the plugin passed the same checks on OctoPrint 1.11.8.
 
