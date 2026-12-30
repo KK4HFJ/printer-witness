@@ -1,7 +1,7 @@
-import sys
+import socket, sys, threading
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check import Judge, learn, understand
+from check import Judge, ask, learn, understand
 
 P = {"state": "printing", "ready": True}
 HEAT, IDLE = {"state": "printing", "ready": False}, {"state": "idle", "ready": False}
@@ -108,3 +108,23 @@ def test_learn_ignores_the_edges_of_a_print_and_a_bump():
 
 def test_learn_still_refuses_when_idle_is_often_noisy():
     assert learn(rows([7, 7, 7, 40] * 30, []) + rows([], [30] * 400))[0] is None
+
+
+def answer(reply):
+    """What ask() makes of a server that sends exactly these bytes."""
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        def serve():
+            c, _ = s.accept()
+            with c: c.recv(4096); c.sendall(reply)
+        t = threading.Thread(target=serve, daemon=True); t.start()
+        got = ask(f"http://127.0.0.1:{s.getsockname()[1]}", "key"); t.join(5)
+        return got
+
+def test_a_proper_answer_is_understood():
+    body = b'{"state": {"flags": {"printing": true}}, "temperature": {}}'
+    assert answer(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))["state"] == "printing"
+
+def test_octoprint_starting_up_does_not_stop_the_checker():
+    assert answer(b"Not found\r\n") is None                             # seen for real while OctoPrint restarted
+    assert answer(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{") is None      # cut off part way
+    assert answer(b"") is None

@@ -5,7 +5,7 @@ OctoPrint or the box a command.
   python3 check.py           watch, and keep a record
   python3 check.py learn     work out from the record what "moving" looks like, and save it
 """
-import collections, csv, json, os, sys, threading, time, urllib.error, urllib.request
+import collections, csv, http.client, json, os, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -93,7 +93,7 @@ def ask(url, key):
         if e.code == 409:                                              # OctoPrint is up, the printer is off
             return {"state": "off", "ready": False, "nozzle": None, "bed": None}
         if e.code in (401, 403): say(f"OctoPrint refused the key ({e.code})")
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):           # the last: a garbled answer, as when it is starting
         pass
     return None
 
